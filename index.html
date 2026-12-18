@@ -1,199 +1,588 @@
-// 1. Determina o ciclo mensal (YYYY-MM) da fatura com base no dia de fechamento (padrão: dia 05)
-function getInvoiceCycleForTx(tx) {
-  if (tx && tx.faturaCiclo) return tx.faturaCiclo;
-  if (!tx || !tx.date) return getMonthKey(selectedYear, selectedMonth);
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#020617" />
+  <title>Finanças AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-24 antialiased">
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white">Finanças AI</h1>
+        <p class="text-xs text-slate-400">Fatura fecha dia 05 • Vence dia 12</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-prev-month" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-sm hover:bg-slate-800">‹</button>
+        <span id="current-month-label" class="text-sm font-semibold min-w-[110px] text-center">Dez/2026</span>
+        <button id="btn-next-month" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-sm hover:bg-slate-800">›</button>
+      </div>
+    </div>
 
-  const parts = String(tx.date).split('-').map(Number);
-  if (parts.length !== 3 || parts.some(isNaN)) {
-    return getMonthKey(selectedYear, selectedMonth);
-  }
+    <nav class="max-w-3xl mx-auto px-4 pb-2.5 flex gap-1.5 overflow-x-auto">
+      <button type="button" data-tab="overview" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shrink-0">Visão Geral</button>
+      <button type="button" data-tab="txs" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-900 shrink-0">Lançamentos</button>
+      <button type="button" data-tab="card" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-900 shrink-0">Cartão / Fatura</button>
+      <button type="button" data-tab="backup" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-900 shrink-0">Metas & Backup</button>
+    </nav>
+  </header>
 
-  let [year, month, day] = parts;
-  const closeDay = Math.min(Math.max(1, Number(cardConfig?.closeDay) || 5), 28);
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+    <!-- Entrada rápida por texto / voz -->
+    <section class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+      <div class="flex gap-2">
+        <input id="quick-input" type="text" placeholder='Ex: "uber 28 no crédito" ou "mercado 180 em 2x no crédito"'
+          class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        <button id="btn-voice" type="button" title="Falar lançamento" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">🎤</button>
+        <button id="btn-quick-add" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white">Lançar</button>
+      </div>
 
-  // Compras feitas a partir do dia de fechamento entram na fatura do mês seguinte
-  if (day >= closeDay) {
-    month += 1;
-    if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-  }
-  return `${year}-${String(month).padStart(2, '0')}`;
-}
+      <details class="text-xs text-slate-400">
+        <summary class="cursor-pointer hover:text-slate-200">Lançamento manual detalhado</summary>
+        <form id="manual-form" class="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <select id="m-type" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option value="saida">Saída</option>
+            <option value="entrada">Entrada</option>
+          </select>
+          <input id="m-desc" type="text" placeholder="Descrição" required class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="m-amount" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" required class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <select id="m-category" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option>Restaurante/Almoço</option>
+            <option>Gastos pessoais</option>
+            <option>Uber</option>
+            <option>Supermercado</option>
+            <option>Lazer</option>
+          </select>
+          <select id="m-payment" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option value="Crédito">Crédito</option>
+            <option value="Pix">Pix</option>
+            <option value="Débito">Débito</option>
+          </select>
+          <input id="m-date" type="date" required class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="m-installments" type="number" min="1" max="36" value="1" placeholder="Parcelas" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <button type="submit" class="col-span-2 sm:col-span-2 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Salvar lançamento</button>
+        </form>
+      </details>
+    </section>
 
-// 2. Renderiza a aba Cartão / Fatura isolada por mês/ciclo
-function renderCardTab() {
-  try {
-    const targetKey = getMonthKey(selectedYear, selectedMonth);
-    const maxDay = new Date(selectedYear, selectedMonth + 1, 0).getDate();
-    const closeDay = Math.min(Math.max(1, Number(cardConfig?.closeDay) || 5), maxDay);
-    const dueDay = Math.min(Math.max(1, Number(cardConfig?.dueDay) || 12), maxDay);
+    <!-- Aba 1: Visão Geral -->
+    <section data-tab-panel="overview" class="space-y-4">
+      <div class="grid grid-cols-3 gap-3">
+        <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
+          <p class="text-xs text-slate-400">Entradas</p>
+          <p id="sum-income" class="text-lg font-bold text-emerald-400 mt-1">R$ 0,00</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
+          <p class="text-xs text-slate-400">Saídas</p>
+          <p id="sum-expense" class="text-lg font-bold text-rose-400 mt-1">R$ 0,00</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
+          <p class="text-xs text-slate-400">Saldo</p>
+          <p id="sum-balance" class="text-lg font-bold text-white mt-1">R$ 0,00</p>
+        </div>
+      </div>
 
-    const closeDateObj = new Date(selectedYear, selectedMonth, closeDay);
-    const formatShortDate = (day, monthIndex, year) =>
-      `${String(day).padStart(2, '0')}/${String(monthIndex + 1).padStart(2, '0')}/${year}`;
+      <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Meta mensal de gastos</span>
+          <span id="goal-progress-label">R$ 0,00 / R$ 0,00</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="goal-bar" class="h-full bg-indigo-500 transition-all" style="width:0%"></div>
+        </div>
+      </div>
+    </section>
 
-    const closeEl = document.getElementById('invoice-close-date');
-    const dueEl = document.getElementById('invoice-due-date');
-    if (closeEl) closeEl.textContent = formatShortDate(closeDay, selectedMonth, selectedYear);
-    if (dueEl) dueEl.textContent = formatShortDate(dueDay, selectedMonth, selectedYear);
+    <!-- Aba 2: Lançamentos -->
+    <section data-tab-panel="txs" class="hidden space-y-2.5">
+      <div id="tx-list" class="space-y-2"></div>
+      <p id="tx-empty" class="hidden text-center text-sm text-slate-500 py-8">Nenhum lançamento neste mês.</p>
+    </section>
 
-    // Filtra apenas compras no crédito do ciclo/mês selecionado (se não houver, mostra R$ 0,00)
-    const invoiceItems = (transactions || [])
-      .filter(tx => {
-        if (!tx) return false;
-        const isExpense = (tx.tipo || 'saida') !== 'entrada';
-        const pay = (tx.payment || '').toLowerCase();
-        const isCredit = pay === 'crédito' || pay === 'credito';
-        return isExpense && isCredit && getInvoiceCycleForTx(tx) === targetKey;
-      })
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    <!-- Aba 3: Cartão / Fatura -->
+    <section data-tab-panel="card" class="hidden space-y-4">
+      <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-xs text-slate-400">Total da Fatura (ciclo selecionado)</p>
+            <p id="invoice-total" class="text-2xl font-bold text-white mt-0.5">R$ 0,00</p>
+            <p id="invoice-count" class="text-xs text-slate-400 mt-0.5">0 compra(s) no crédito</p>
+          </div>
+          <span id="invoice-status-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300">Aberta</span>
+        </div>
 
-    const invoiceTotal = invoiceItems.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-    const totalEl = document.getElementById('invoice-total');
-    const countEl = document.getElementById('invoice-count');
-    if (totalEl) totalEl.textContent = formatBRL(invoiceTotal);
-    if (countEl) countEl.textContent = `${invoiceItems.length} compra(s) no crédito`;
+        <div class="grid grid-cols-2 gap-2 text-xs text-slate-300">
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">Fechamento: <strong id="invoice-close-date">--</strong></div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">Vencimento: <strong id="invoice-due-date">--</strong></div>
+        </div>
 
-    // Status da fatura: Paga, Fechada ou Aberta
-    const isPaid = Boolean(paidInvoices && paidInvoices[targetKey]);
-    const badge = document.getElementById('invoice-status-badge');
-    const toggleBtn = document.getElementById('btn-toggle-invoice-paid');
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs text-slate-400">
+            <span>Limite usado: <strong id="card-limit-used" class="text-white">R$ 0,00</strong></span>
+            <span>Disponível: <strong id="card-limit-available" class="text-emerald-400">R$ 0,00</strong></span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="card-limit-bar" class="h-full bg-indigo-500 transition-all" style="width:0%"></div>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-500">
+            <span>Total: <span id="card-limit-total">R$ 0,00</span></span>
+            <span id="card-limit-pct">0%</span>
+          </div>
+        </div>
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const isClosed = todayStart >= closeDateObj;
+        <button id="btn-toggle-invoice-paid" type="button" class="w-full py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Marcar como paga</button>
+      </div>
 
-    if (badge && toggleBtn) {
-      if (isPaid) {
-        badge.textContent = 'Paga';
-        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-        toggleBtn.textContent = 'Reabrir fatura';
-        toggleBtn.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition active:scale-95';
-      } else if (isClosed) {
-        badge.textContent = 'Fechada';
-        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
-        toggleBtn.textContent = 'Marcar como paga';
-        toggleBtn.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition active:scale-95';
-      } else {
-        badge.textContent = 'Aberta';
-        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40';
-        toggleBtn.textContent = 'Marcar como paga';
-        toggleBtn.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition active:scale-95';
+      <div id="invoice-items-list" class="space-y-2"></div>
+      <p id="invoice-empty-state" class="hidden text-center text-sm text-slate-500 py-6">Fatura zerada neste ciclo.</p>
+    </section>
+
+    <!-- Aba 4: Metas & Backup -->
+    <section data-tab-panel="backup" class="hidden space-y-4">
+      <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+        <h2 class="text-sm font-bold text-white">Configurações do Cartão e Meta</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
+          <label class="space-y-1 text-xs text-slate-400">
+            <span>Limite (R$)</span>
+            <input id="cfg-limit" type="number" step="50" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </label>
+          <label class="space-y-1 text-xs text-slate-400">
+            <span>Fechamento</span>
+            <input id="cfg-close" type="number" min="1" max="28" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </label>
+          <label class="space-y-1 text-xs text-slate-400">
+            <span>Vencimento</span>
+            <input id="cfg-due" type="number" min="1" max="28" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </label>
+          <label class="space-y-1 text-xs text-slate-400">
+            <span>Meta mensal</span>
+            <input id="cfg-goal" type="number" step="50" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </label>
+        </div>
+        <button id="btn-save-cfg" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white">Salvar configurações</button>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-wrap gap-2.5">
+        <button id="btn-export-json" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">Exportar Backup (JSON)</button>
+        <label class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer">
+          Importar JSON
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btn-export-csv" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">Exportar CSV</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEYS = {
+      txs: 'financas_ai_txs_v1',
+      card: 'financas_ai_card_v1',
+      paid: 'financas_ai_paid_invoices_v1',
+      goals: 'financas_ai_goals_v1'
+    };
+
+    const CATEGORY_COLORS = {
+      'Restaurante/Almoço': '#f59e0b',
+      'Gastos pessoais': '#ec4899',
+      'Uber': '#38bdf8',
+      'Supermercado': '#22c55e',
+      'Lazer': '#a855f7'
+    };
+
+    function safeLoad(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
       }
     }
 
-    // Limite utilizado (apenas faturas não pagas)
-    const usedLimit = (transactions || [])
-      .filter(tx => {
-        if (!tx) return false;
-        const isExpense = (tx.tipo || 'saida') !== 'entrada';
-        const pay = (tx.payment || '').toLowerCase();
-        const isCredit = pay === 'crédito' || pay === 'credito';
-        return isExpense && isCredit && !(paidInvoices && paidInvoices[getInvoiceCycleForTx(tx)]);
-      })
-      .reduce((s, t) => s + (Number(t.amount) || 0), 0);
-
-    const totalLimit = Number(cardConfig?.limit) || 0;
-    const availableLimit = totalLimit - usedLimit;
-    const pct = totalLimit > 0 ? Math.min(100, (usedLimit / totalLimit) * 100) : 0;
-    const realPct = totalLimit > 0 ? Math.round((usedLimit / totalLimit) * 100) : 0;
-
-    const usedEl = document.getElementById('card-limit-used');
-    const limTotalEl = document.getElementById('card-limit-total');
-    const availEl = document.getElementById('card-limit-available');
-    const pctEl = document.getElementById('card-limit-pct');
-    const bar = document.getElementById('card-limit-bar');
-
-    if (usedEl) usedEl.textContent = formatBRL(usedLimit);
-    if (limTotalEl) limTotalEl.textContent = formatBRL(totalLimit);
-    if (availEl) {
-      availEl.textContent = formatBRL(availableLimit);
-      availEl.className = availableLimit < 0 ? 'text-rose-400' : 'text-emerald-400';
-    }
-    if (pctEl) pctEl.textContent = `${realPct}%`;
-    if (bar) {
-      bar.style.width = `${pct}%`;
-      bar.className = `h-full rounded-full transition-all duration-500 ${
-        realPct >= 95 ? 'bg-rose-500' : realPct >= 75 ? 'bg-amber-400' : 'bg-indigo-500'
-      }`;
+    function safeSave(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        console.error('Erro ao salvar localStorage:', e);
+      }
     }
 
-    // Lista de compras na fatura
-    const listEl = document.getElementById('invoice-items-list');
-    const emptyEl = document.getElementById('invoice-empty-state');
-    if (!listEl || !emptyEl) return;
+    const today = new Date();
+    let selectedYear = today.getFullYear();
+    let selectedMonth = today.getMonth();
+    let activeTab = 'overview';
 
-    listEl.innerHTML = '';
+    let transactions = safeLoad(STORAGE_KEYS.txs, []);
+    let cardConfig = Object.assign({ limit: 3000, closeDay: 5, dueDay: 12 }, safeLoad(STORAGE_KEYS.card, {}));
+    let paidInvoices = safeLoad(STORAGE_KEYS.paid, {});
+    let monthlyGoals = safeLoad(STORAGE_KEYS.goals, {});
 
-    if (invoiceItems.length === 0) {
-      emptyEl.classList.remove('hidden');
-    } else {
-      emptyEl.classList.add('hidden');
-      invoiceItems.forEach(tx => {
-        const color = (typeof CATEGORY_COLORS !== 'undefined' && CATEGORY_COLORS[tx.category]) || '#818cf8';
-        const instBadge = tx.installmentTotal > 1
-          ? `<span class="px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">Parcela ${tx.installmentIndex}/${tx.installmentTotal}</span>`
-          : '';
-        const fixedBadge = tx.recurring
-          ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">Fixo</span>`
-          : '';
+    function getMonthKey(year, monthIndex) {
+      return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    }
 
+    function formatBRL(v) {
+      return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function formatDateBR(iso) {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '--';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function addMonthsToKey(year, monthIndex, offset) {
+      const d = new Date(year, monthIndex + offset, 1);
+      return getMonthKey(d.getFullYear(), d.getMonth());
+    }
+
+    function getInvoiceCycleForTx(tx) {
+      if (tx && tx.faturaCiclo) return tx.faturaCiclo;
+      if (!tx || !tx.date) return getMonthKey(selectedYear, selectedMonth);
+      const parts = String(tx.date).split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return getMonthKey(selectedYear, selectedMonth);
+      let [y, m, d] = parts;
+      const closeDay = Math.min(Math.max(1, Number(cardConfig.closeDay) || 5), 28);
+      if (d >= closeDay) {
+        m += 1;
+        if (m > 12) { m = 1; y += 1; }
+      }
+      return `${y}-${String(m).padStart(2, '0')}`;
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName || 'overview';
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        const isActive = btn.getAttribute('data-tab') === activeTab;
+        btn.classList.toggle('bg-indigo-600', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('text-slate-400', !isActive);
+      });
+      document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+        panel.classList.toggle('hidden', panel.getAttribute('data-tab-panel') !== activeTab);
+      });
+      renderActiveTab();
+    }
+
+    function renderAll() {
+      const label = new Date(selectedYear, selectedMonth, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+      document.getElementById('current-month-label').textContent = label.replace('.', '');
+      renderOverview();
+      renderTransactionsTab();
+      renderCardTab();
+      renderBackupTab();
+    }
+
+    function renderActiveTab() {
+      if (activeTab === 'overview') renderOverview();
+      if (activeTab === 'txs') renderTransactionsTab();
+      if (activeTab === 'card') renderCardTab();
+      if (activeTab === 'backup') renderBackupTab();
+    }
+
+    function renderOverview() {
+      const key = getMonthKey(selectedYear, selectedMonth);
+      const monthTxs = transactions.filter(t => (t.date || '').startsWith(key));
+      const income = monthTxs.filter(t => t.tipo === 'entrada').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const expense = monthTxs.filter(t => (t.tipo || 'saida') !== 'entrada').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const goal = Number(monthlyGoals[key] || 0);
+
+      document.getElementById('sum-income').textContent = formatBRL(income);
+      document.getElementById('sum-expense').textContent = formatBRL(expense);
+      document.getElementById('sum-balance').textContent = formatBRL(income - expense);
+      document.getElementById('goal-progress-label').textContent = `${formatBRL(expense)} / ${formatBRL(goal)}`;
+      document.getElementById('goal-bar').style.width = goal > 0 ? `${Math.min(100, (expense / goal) * 100)}%` : '0%';
+    }
+
+    function renderTransactionsTab() {
+      const key = getMonthKey(selectedYear, selectedMonth);
+      const list = document.getElementById('tx-list');
+      const empty = document.getElementById('tx-empty');
+      const items = transactions.filter(t => (t.date || '').startsWith(key)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      list.innerHTML = '';
+      empty.classList.toggle('hidden', items.length > 0);
+
+      items.forEach(tx => {
+        const isIncome = tx.tipo === 'entrada';
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/75 border border-slate-800 hover:border-slate-700 transition';
+        row.className = 'flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-900/80 border border-slate-800';
         row.innerHTML = `
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-2.5 h-10 rounded-full shrink-0" style="background-color: ${color};"></div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                <p class="text-sm font-semibold text-white truncate">${escapeHTML(tx.description)}</p>
-                ${instBadge}
-                ${fixedBadge}
-              </div>
-              <p class="text-[11px] text-slate-400 mt-0.5">${escapeHTML(tx.category)} • Compra em ${formatDateBR(tx.date)}</p>
-            </div>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-white truncate">${escapeHTML(tx.description)}</p>
+            <p class="text-xs text-slate-400">${escapeHTML(tx.category || 'Geral')} • ${escapeHTML(tx.payment || 'Pix')} • ${formatDateBR(tx.date)}</p>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span class="text-sm font-bold text-white tabular-nums mr-1">${formatBRL(tx.amount)}</span>
-            <button type="button" data-edit="${tx.id}" title="Editar" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/>
-              </svg>
-            </button>
-            <button type="button" data-delete="${tx.id}" title="Excluir" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
-              </svg>
-            </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-sm font-bold ${isIncome ? 'text-emerald-400' : 'text-rose-300'}">${isIncome ? '+' : '-'}${formatBRL(tx.amount)}</span>
+            <button type="button" data-delete="${tx.id}" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-xs text-slate-300 hover:text-rose-300">✕</button>
           </div>
         `;
-        listEl.appendChild(row);
+        list.appendChild(row);
       });
     }
-  } catch (err) {
-    console.error('Erro ao renderizar aba de cartão:', err);
-  }
-}
 
-// 3. Troca de abas à prova de travamentos (garante clique em qualquer botão [data-tab])
-document.addEventListener('click', (e) => {
-  const tabBtn = e.target.closest('[data-tab]');
-  if (!tabBtn) return;
+    function renderCardTab() {
+      try {
+        const targetKey = getMonthKey(selectedYear, selectedMonth);
+        const maxDay = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+        const closeDay = Math.min(Math.max(1, Number(cardConfig.closeDay) || 5), maxDay);
+        const dueDay = Math.min(Math.max(1, Number(cardConfig.dueDay) || 12), maxDay);
+        const closeDateObj = new Date(selectedYear, selectedMonth, closeDay);
+        const fmt = (d, m, y) => `${String(d).padStart(2, '0')}/${String(m + 1).padStart(2, '0')}/${y}`;
 
-  const targetTab = tabBtn.getAttribute('data-tab');
-  document.querySelectorAll('[data-tab]').forEach(btn => {
-    const active = btn.getAttribute('data-tab') === targetTab;
-    btn.classList.toggle('bg-indigo-600', active);
-    btn.classList.toggle('text-white', active);
-    btn.classList.toggle('text-slate-400', !active);
-  });
+        document.getElementById('invoice-close-date').textContent = fmt(closeDay, selectedMonth, selectedYear);
+        document.getElementById('invoice-due-date').textContent = fmt(dueDay, selectedMonth, selectedYear);
 
-  document.querySelectorAll('[data-tab-panel]').forEach(panel => {
-    panel.classList.toggle('hidden', panel.getAttribute('data-tab-panel') !== targetTab);
-  });
+        const invoiceItems = transactions
+          .filter(tx => (tx.tipo || 'saida') !== 'entrada' && String(tx.payment).toLowerCase().includes('crédit') || String(tx.payment).toLowerCase().includes('credit'))
+          .filter(tx => getInvoiceCycleForTx(tx) === targetKey)
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-  if (targetTab === 'card' && typeof renderCardTab === 'function') {
-    renderCardTab();
-  }
-});
+        const invoiceTotal = invoiceItems.reduce((s, t) => s + Number(t.amount || 0), 0);
+        document.getElementById('invoice-total').textContent = formatBRL(invoiceTotal);
+        document.getElementById('invoice-count').textContent = `${invoiceItems.length} compra(s) no crédito`;
+
+        const isPaid = Boolean(paidInvoices[targetKey]);
+        const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const badge = document.getElementById('invoice-status-badge');
+        const toggleBtn = document.getElementById('btn-toggle-invoice-paid');
+
+        if (isPaid) {
+          badge.textContent = 'Paga';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300';
+          toggleBtn.textContent = 'Reabrir fatura';
+        } else if (todayStart >= closeDateObj) {
+          badge.textContent = 'Fechada';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300';
+          toggleBtn.textContent = 'Marcar como paga';
+        } else {
+          badge.textContent = 'Aberta';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300';
+          toggleBtn.textContent = 'Marcar como paga';
+        }
+
+        const usedLimit = transactions
+          .filter(tx => (tx.tipo || 'saida') !== 'entrada' && /cr[eé]dit/i.test(tx.payment || '') && !paidInvoices[getInvoiceCycleForTx(tx)])
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const totalLimit = Number(cardConfig.limit) || 0;
+        const available = totalLimit - usedLimit;
+        const pct = totalLimit > 0 ? Math.min(100, (usedLimit / totalLimit) * 100) : 0;
+
+        document.getElementById('card-limit-used').textContent = formatBRL(usedLimit);
+        document.getElementById('card-limit-total').textContent = formatBRL(totalLimit);
+        document.getElementById('card-limit-available').textContent = formatBRL(available);
+        document.getElementById('card-limit-pct').textContent = `${Math.round(pct)}%`;
+        document.getElementById('card-limit-bar').style.width = `${pct}%`;
+
+        const listEl = document.getElementById('invoice-items-list');
+        const emptyEl = document.getElementById('invoice-empty-state');
+        listEl.innerHTML = '';
+        emptyEl.classList.toggle('hidden', invoiceItems.length > 0);
+
+        invoiceItems.forEach(tx => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-900/80 border border-slate-800';
+          const parcelTag = tx.installmentTotal > 1 ? ` • ${tx.installmentIndex}/${tx.installmentTotal}` : '';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-white truncate">${escapeHTML(tx.description)}${parcelTag}</p>
+              <p class="text-xs text-slate-400">${escapeHTML(tx.category || 'Geral')} • ${formatDateBR(tx.date)}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-sm font-bold text-white">${formatBRL(tx.amount)}</span>
+              <button type="button" data-delete="${tx.id}" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-xs text-slate-300 hover:text-rose-300">✕</button>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      } catch (e) {
+        console.error('renderCardTab:', e);
+      }
+    }
+
+    function renderBackupTab() {
+      const key = getMonthKey(selectedYear, selectedMonth);
+      document.getElementById('cfg-limit').value = cardConfig.limit ?? 3000;
+      document.getElementById('cfg-close').value = cardConfig.closeDay ?? 5;
+      document.getElementById('cfg-due').value = cardConfig.dueDay ?? 12;
+      document.getElementById('cfg-goal').value = monthlyGoals[key] ?? '';
+    }
+
+    function addTransaction({ tipo, description, amount, category, payment, date, installments }) {
+      const totalInstallments = Math.max(1, parseInt(installments, 10) || 1);
+      const baseAmount = Number(amount) / totalInstallments;
+      const [y, m, d] = String(date).split('-').map(Number);
+
+      for (let i = 0; i < totalInstallments; i++) {
+        const dt = new Date(y, (m - 1) + i, d);
+        const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const tx = {
+          id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+          tipo: tipo || 'saida',
+          description,
+          amount: Number(baseAmount.toFixed(2)),
+          category: category || 'Gastos pessoais',
+          payment: payment || 'Pix',
+          date: iso,
+          installmentIndex: i + 1,
+          installmentTotal: totalInstallments
+        };
+        if (/cr[eé]dit/i.test(tx.payment)) {
+          tx.faturaCiclo = getInvoiceCycleForTx(tx);
+        }
+        transactions.push(tx);
+      }
+      safeSave(STORAGE_KEYS.txs, transactions);
+      renderAll();
+    }
+
+    function parseQuickText(text) {
+      const lower = text.toLowerCase();
+      const amountMatch = lower.replace(',', '.').match(/(\d+(?:\.\d{1,2})?)/);
+      const amount = amountMatch ? Number(amountMatch[1]) : 0;
+      const instMatch = lower.match(/(\d+)\s*x/);
+      const installments = instMatch ? Number(instMatch[1]) : 1;
+      const payment = lower.includes('crédit') || lower.includes('credit') ? 'Crédito' : lower.includes('débit') || lower.includes('debit') ? 'Débito' : 'Pix';
+      const tipo = /(recebi|salário|salario|entrada|pix recebido)/i.test(lower) ? 'entrada' : 'saida';
+      let category = 'Gastos pessoais';
+      if (lower.includes('uber') || lower.includes('99')) category = 'Uber';
+      else if (lower.includes('mercado') || lower.includes('supermercado')) category = 'Supermercado';
+      else if (lower.includes('almoço') || lower.includes('restaurante') || lower.includes('lanche')) category = 'Restaurante/Almoço';
+      else if (lower.includes('lazer') || lower.includes('cinema')) category = 'Lazer';
+
+      const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      return { tipo, description: text.trim(), amount, category, payment, date: todayIso, installments };
+    }
+
+    document.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        switchTab(tabBtn.getAttribute('data-tab'));
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete]');
+      if (delBtn) {
+        const id = delBtn.getAttribute('data-delete');
+        transactions = transactions.filter(t => t.id !== id);
+        safeSave(STORAGE_KEYS.txs, transactions);
+        renderAll();
+      }
+    });
+
+    document.getElementById('btn-prev-month').addEventListener('click', () => {
+      const d = new Date(selectedYear, selectedMonth - 1, 1);
+      selectedYear = d.getFullYear(); selectedMonth = d.getMonth();
+      renderAll();
+    });
+
+    document.getElementById('btn-next-month').addEventListener('click', () => {
+      const d = new Date(selectedYear, selectedMonth + 1, 1);
+      selectedYear = d.getFullYear(); selectedMonth = d.getMonth();
+      renderAll();
+    });
+
+    document.getElementById('btn-quick-add').addEventListener('click', () => {
+      const input = document.getElementById('quick-input');
+      if (!input.value.trim()) return;
+      const parsed = parseQuickText(input.value);
+      if (!parsed.amount) return alert('Informe um valor no texto.');
+      addTransaction(parsed);
+      input.value = '';
+    });
+
+    document.getElementById('manual-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      addTransaction({
+        tipo: document.getElementById('m-type').value,
+        description: document.getElementById('m-desc').value.trim(),
+        amount: document.getElementById('m-amount').value,
+        category: document.getElementById('m-category').value,
+        payment: document.getElementById('m-payment').value,
+        date: document.getElementById('m-date').value,
+        installments: document.getElementById('m-installments').value
+      });
+      e.target.reset();
+      document.getElementById('m-date').valueAsDate = today;
+    });
+
+    document.getElementById('btn-toggle-invoice-paid').addEventListener('click', () => {
+      const key = getMonthKey(selectedYear, selectedMonth);
+      paidInvoices[key] = !paidInvoices[key];
+      safeSave(STORAGE_KEYS.paid, paidInvoices);
+      renderCardTab();
+    });
+
+    document.getElementById('btn-save-cfg').addEventListener('click', () => {
+      const key = getMonthKey(selectedYear, selectedMonth);
+      cardConfig = {
+        limit: Number(document.getElementById('cfg-limit').value) || 0,
+        closeDay: Math.min(Math.max(1, Number(document.getElementById('cfg-close').value) || 5), 28),
+        dueDay: Math.min(Math.max(1, Number(document.getElementById('cfg-due').value) || 12), 28)
+      };
+      const goalVal = Number(document.getElementById('cfg-goal').value);
+      if (goalVal > 0) monthlyGoals[key] = goalVal;
+      safeSave(STORAGE_KEYS.card, cardConfig);
+      safeSave(STORAGE_KEYS.goals, monthlyGoals);
+      renderAll();
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ transactions, cardConfig, paidInvoices, monthlyGoals }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `financas-ai-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    });
+
+    document.getElementById('input-import-json').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (Array.isArray(data.transactions)) { transactions = data.transactions; safeSave(STORAGE_KEYS.txs, transactions); }
+        if (data.cardConfig) { cardConfig = Object.assign(cardConfig, data.cardConfig); safeSave(STORAGE_KEYS.card, cardConfig); }
+        if (data.paidInvoices) { paidInvoices = data.paidInvoices; safeSave(STORAGE_KEYS.paid, paidInvoices); }
+        if (data.monthlyGoals) { monthlyGoals = data.monthlyGoals; safeSave(STORAGE_KEYS.goals, monthlyGoals); }
+        renderAll();
+        alert('Backup restaurado com sucesso!');
+      } catch {
+        alert('Arquivo JSON inválido.');
+      }
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const rows = [['data', 'tipo', 'descricao', 'categoria', 'pagamento', 'valor', 'faturaCiclo']];
+      transactions.forEach(t => rows.push([t.date, t.tipo || 'saida', t.description, t.category, t.payment, t.amount, getInvoiceCycleForTx(t)]));
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'financas-ai.csv';
+      a.click();
+    });
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = 'pt-BR';
+      rec.onresult = (ev) => {
+        const transcript = ev.results[0]?.[0]?.transcript || '';
+        document.getElementById('quick-input').value = transcript;
+      };
+      document.getElementById('btn-voice').addEventListener('click', () => rec.start());
+    } else {
+      document.getElementById('btn-voice').addEventListener('click', () => alert('Reconhecimento de voz não disponível neste navegador.'));
+    }
+
+    document.getElementById('m-date').valueAsDate = today;
+    renderAll();
+  </script>
+</body>
+</html>
