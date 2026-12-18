@@ -994,27 +994,13 @@
       return getMonthKey(invYear, invMonth);
     }
 
-    function getTransactionsForMonth(year, monthIndex) {
-      const targetKey = getMonthKey(year, monthIndex);
-      const maxDay = new Date(year, monthIndex + 1, 0).getDate();
-
-      const direct = transactions.filter(tx => tx.date && tx.date.startsWith(targetKey));
-      const directIds = new Set(direct.map(tx => tx.id));
-      const directFingerprints = new Set(
-        direct.map(tx => `${tx.description.toLowerCase()}|${tx.amount}|${tx.category}`)
-      );
-
-      const projected = [];
-      transactions.forEach(tx => {
-        if (!tx.recurring || !tx.date) return;
-        const txMonthKey = tx.date.slice(0, 7);
-        if (txMonthKey < targetKey && !directIds.has(tx.id)) {
-          const fp = `${tx.description.toLowerCase()}|${tx.amount}|${tx.category}`;
-          if (!directFingerprints.has(fp)) {
-            const origDay = parseInt(tx.date.slice(8, 10), 10) || 1;
-            const dayStr = String(Math.min(origDay, maxDay)).padStart(2, '0');
-            projected.push({ ...tx, date: `${targetKey}-${dayStr}`, isProjected: true });
-          }
+    function getInvoiceCycleForTx(tx) {
+      if (!tx) return '';
+      if (typeof tx.faturaCiclo === 'string' && /^\d{4}-\d{2}$/.test(tx.faturaCiclo)) {
+        return tx.faturaCiclo;
+      }
+      return getInvoiceMonthKeyForTx(tx.date);
+    }
         }
       });
 
@@ -1031,11 +1017,13 @@
 
       const list = [];
       for (let i = 0; i < count; i++) {
+        const instDate = addMonthsISO(baseTx.date, i);
         list.push({
           ...baseTx,
           id: makeId(),
           amount: i === 0 ? Math.round((baseAmount + remainder) * 100) / 100 : baseAmount,
-          date: addMonthsISO(baseTx.date, i),
+          date: instDate,
+          faturaCiclo: baseTx.payment === 'Crédito' ? getInvoiceMonthKeyForTx(instDate) : undefined,
           recurring: false,
           groupId,
           installmentIndex: i + 1,
@@ -1383,10 +1371,10 @@
 
       document.getElementById('invoice-close-date').textContent = formatShortDate(closeDay, selectedMonth, selectedYear);
       document.getElementById('invoice-due-date').textContent = formatShortDate(dueDay, selectedMonth, selectedYear);
-
-      // Compras no crédito que pertencem à fatura do mês selecionado
+      // Compras no crédito que pertencem exclusivamente à fatura do mês/ciclo selecionado
+      // Se não houver compras neste ciclo, o Total da Fatura começa em R$ 0,00
       const invoiceItems = transactions
-        .filter(tx => tx.tipo !== 'entrada' && tx.payment === 'Crédito' && getInvoiceMonthKeyForTx(tx.date) === targetKey)
+        .filter(tx => (tx.tipo || 'saida') !== 'entrada' && tx.payment === 'Crédito' && getInvoiceCycleForTx(tx) === targetKey)
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
       const invoiceTotal = invoiceItems.reduce((s, t) => s + Number(t.amount), 0);
@@ -1420,7 +1408,7 @@
 
       // Limite utilizado (todas as compras no crédito em faturas não pagas)
       const usedLimit = transactions
-        .filter(tx => tx.tipo !== 'entrada' && tx.payment === 'Crédito' && !paidInvoices[getInvoiceMonthKeyForTx(tx.date)])
+        .filter(tx => (tx.tipo || 'saida') !== 'entrada' && tx.payment === 'Crédito' && !paidInvoices[getInvoiceCycleForTx(tx)])
         .reduce((s, t) => s + Number(t.amount), 0);
       const totalLimit = Number(cardConfig.limit) || 0;
       const availableLimit = totalLimit - usedLimit;
@@ -1918,23 +1906,9 @@
           payment: document.getElementById('tx-payment').value,
           recurring: document.getElementById('tx-recurring').checked
         };
-
-        if (id) {
-          transactions = transactions.map(t => (t.id === id ? { ...t, ...basePayload } : t));
-          showToast('Lançamento atualizado!');
-        } else {
-          const instCount = (basePayload.tipo === 'saida' && basePayload.payment === 'Crédito')
-            ? parseInt(document.getElementById('tx-installments').value, 10) || 1
-            : 1;
-          const created = createInstallmentTransactions(basePayload, instCount);
-          const createdIds = new Set(created.map(t => t.id));
-          transactions.unshift(...created);
-
-          showToast(instCount > 1 ? `Compra parcelada em ${instCount}x salva!` : 'Lançamento salvo!', {
-            onUndo: () => {
-              transactions = transactions.filter(t => !createdIds.has(t.id));
-              saveTransactions(); renderAll(); showToast('Lançamento desfeito.');
-            }
+        if (basePayload.tipo === 'saida' && basePayload.payment === 'Crédito') {
+          basePayload.faturaCiclo = getInvoiceMonthKeyForTx(basePayload.date);
+        }
           });
         }
 
