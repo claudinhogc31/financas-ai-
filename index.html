@@ -13,8 +13,9 @@
 
   <title>Finanças AI — Assistente Financeiro</title>
 
-  <!-- Favicon minimalista SVG -->
+  <!-- Favicon e Apple Touch Icon minimalista SVG -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='%23020617'/%3E%3Cpath d='M32 86 L54 64 L70 76 L96 42' fill='none' stroke='url(%23g)' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='96' cy='42' r='6' fill='%2310b981'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='36' fill='%23020617'/%3E%3Cpath d='M42 122 L74 90 L98 108 L138 58' fill='none' stroke='url(%23g)' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='138' cy='58' r='9' fill='%2310b981'/%3E%3C/svg%3E" />
 
   <!-- Fonte Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -103,7 +104,7 @@
       </button>
     </header>
 
-    <!-- Seletor de Mês -->
+    <!-- Seletor de Mês e Ano -->
     <section class="glass-card rounded-2xl p-3 mb-4 flex items-center justify-between gap-2">
       <button id="btn-prev-month" type="button" aria-label="Mês anterior"
         class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 flex items-center justify-center active:scale-95 transition text-lg">
@@ -168,14 +169,21 @@
         </div>
       </section>
 
-      <!-- Barra de Meta Mensal -->
-      <section class="glass-card rounded-2xl p-4">
-        <div class="flex items-center justify-between text-xs mb-2">
-          <span class="font-semibold text-slate-200">Progresso da Meta Mensal</span>
-          <span id="goal-progress-text" class="text-slate-400 tabular-nums">R$ 0,00 / R$ 0,00</span>
+      <!-- Barra de Meta Mensal Completa -->
+      <section class="glass-card rounded-2xl p-4 space-y-2.5 border-indigo-500/20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">Meta Mensal de Gastos</h2>
+            <p id="goal-source-label" class="text-[11px] text-slate-400">Meta não definida</p>
+          </div>
+          <span id="goal-pct-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 tabular-nums">0%</span>
         </div>
-        <div class="h-3 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+        <div class="h-3.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
           <div id="goal-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: 0%;"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+          <span class="text-slate-300">Gasto: <strong id="goal-spent-text" class="text-white">R$ 0,00</strong> / <span id="goal-target-text" class="text-slate-400">R$ 0,00</span></span>
+          <span id="goal-remaining-text" class="font-semibold text-emerald-400">Restante: R$ 0,00</span>
         </div>
       </section>
 
@@ -291,12 +299,38 @@
 
     <!-- ABA 4: METAS & BACKUP -->
     <main data-tab-panel="backup" class="hidden space-y-4">
+      <!-- Editor de Metas (Meta do Mês + Meta Padrão Global) -->
+      <section class="glass-card rounded-2xl p-4 space-y-3 border-emerald-500/20">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">Metas de Gastos</h2>
+          <p class="text-xs text-slate-400">Defina uma meta específica para o mês selecionado ou uma meta padrão para todos os meses</p>
+        </div>
+        <form id="goals-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label class="space-y-1 text-slate-400">
+            <span id="lbl-goal-month">Meta deste mês (R$)</span>
+            <input id="cfg-goal-month" type="number" step="50" min="0" placeholder="Ex: 2500"
+              class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
+          </label>
+          <label class="space-y-1 text-slate-400">
+            <span>Meta padrão global (R$)</span>
+            <input id="cfg-goal-default" type="number" step="50" min="0" placeholder="Usada se o mês não tiver meta própria"
+              class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
+          </label>
+          <div class="sm:col-span-2 flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 transition active:scale-95">
+              Salvar Metas
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Configurações do Cartão -->
       <section class="glass-card rounded-2xl p-4 space-y-3">
         <div>
-          <h2 class="text-sm sm:text-base font-bold text-white">Configurações do Cartão e Meta</h2>
-          <p class="text-xs text-slate-400">Ajuste seu limite, datas de fechamento/vencimento e meta mensal de gastos</p>
+          <h2 class="text-sm sm:text-base font-bold text-white">Configurações do Cartão</h2>
+          <p class="text-xs text-slate-400">Ajuste seu limite e as datas de fechamento e vencimento</p>
         </div>
-        <form id="cfg-form" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <form id="cfg-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <label class="space-y-1 text-slate-400">
             <span>Limite (R$)</span>
             <input id="cfg-limit" type="number" step="50" min="0" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
@@ -309,18 +343,15 @@
             <span>Dia Vencimento</span>
             <input id="cfg-due" type="number" min="1" max="28" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
           </label>
-          <label class="space-y-1 text-slate-400">
-            <span>Meta Mensal (R$)</span>
-            <input id="cfg-goal" type="number" step="50" min="0" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
-          </label>
-          <div class="col-span-2 sm:col-span-4 flex justify-end">
+          <div class="sm:col-span-3 flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95">
-              Salvar Configurações
+              Salvar Cartão
             </button>
           </div>
         </form>
       </section>
 
+      <!-- Backup e Exportação -->
       <section class="glass-card rounded-2xl p-4 space-y-3">
         <div>
           <h2 class="text-sm sm:text-base font-bold text-white">Backup e Exportação</h2>
@@ -395,18 +426,18 @@
 
         <div class="grid grid-cols-2 gap-2">
           <select id="tx-category" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white">
-            <option>Restaurante/Almoço</option>
+            <option>Restaurante e Almoço</option>
             <option>Gastos pessoais</option>
             <option>Uber</option>
             <option>Supermercado</option>
-            <option>Lazer</option>
+            <option>Outros/Lazer</option>
           </select>
           <input id="tx-installments" type="number" min="1" max="36" value="1" placeholder="Parcelas (1-36)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white" />
         </div>
 
         <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer p-2.5 rounded-xl bg-slate-950 border border-slate-800">
           <input id="tx-recurring" type="checkbox" class="w-4 h-4 accent-indigo-500" />
-          <span>Gasto Fixo / Recorrente (projeta nos meses seguintes)</span>
+          <span>Gasto fixo / recorrente (projeta nos meses seguintes)</span>
         </label>
 
         <div class="flex gap-2 pt-1">
@@ -417,7 +448,7 @@
     </div>
   </div>
 
-  <!-- Modal de Confirmação Customizado (substitui confirm/alert nativos) -->
+  <!-- Modal de Confirmação Customizado -->
   <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
     <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4">
       <h3 class="text-sm font-bold text-white">Confirmar Exclusão</h3>
@@ -447,13 +478,20 @@
       goals: 'financas_ai_goals_v1'
     };
 
-    const CATEGORIES = ['Restaurante/Almoço', 'Gastos pessoais', 'Uber', 'Supermercado', 'Lazer'];
+    const CATEGORIES = [
+      'Restaurante e Almoço',
+      'Gastos pessoais',
+      'Uber',
+      'Supermercado',
+      'Outros/Lazer'
+    ];
+
     const CATEGORY_COLORS = {
-      'Restaurante/Almoço': '#10b981',
+      'Restaurante e Almoço': '#10b981',
       'Gastos pessoais': '#6366f1',
       'Uber': '#f59e0b',
       'Supermercado': '#06b6d4',
-      'Lazer': '#ec4899'
+      'Outros/Lazer': '#ec4899'
     };
 
     const today = new Date();
@@ -465,7 +503,7 @@
     let pendingConfirmAction = null;
 
     // =========================================================================
-    // 2. Persistência Segura e Normalização de Gastos Fixos
+    // 2. Persistência Segura e Normalização de Dados / Gastos Fixos
     // =========================================================================
     function safeLoad(key, fallback) {
       try {
@@ -498,6 +536,15 @@
       return /cr[eé]dit/i.test(String(payment || ''));
     }
 
+    function normalizeCategory(cat) {
+      const s = String(cat || '').toLowerCase();
+      if (s.includes('restaurante') || s.includes('almo')) return 'Restaurante e Almoço';
+      if (s.includes('uber') || s.includes('99') || s.includes('transporte')) return 'Uber';
+      if (s.includes('mercado')) return 'Supermercado';
+      if (s.includes('lazer') || s.includes('outro')) return 'Outros/Lazer';
+      return 'Gastos pessoais';
+    }
+
     function normalizeTx(tx) {
       if (!tx || typeof tx !== 'object') return null;
       return {
@@ -506,7 +553,7 @@
         tipo: tx.tipo === 'entrada' ? 'entrada' : 'saida',
         description: String(tx.description || 'Lançamento'),
         amount: Number(tx.amount) || 0,
-        category: String(tx.category || 'Gastos pessoais'),
+        category: normalizeCategory(tx.category),
         payment: String(tx.payment || 'Pix'),
         date: /^\d{4}-\d{2}-\d{2}$/.test(tx.date || '') ? tx.date : getTodayISO(),
         recurring: isRecurringTx(tx),
@@ -525,10 +572,18 @@
     let monthlyGoals = safeLoad(STORAGE_KEYS.goals, {});
 
     // =========================================================================
-    // 3. Helpers, Ciclo da Fatura (YYYY-MM) e Projeção de Gastos Fixos
+    // 3. Helpers, Ciclo da Fatura (YYYY-MM), Metas e Projeção de Gastos Fixos
     // =========================================================================
     function getMonthKey(year, monthIndex) {
       return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    }
+
+    function getEffectiveGoal(key) {
+      const monthGoal = Number(monthlyGoals[key]);
+      if (!isNaN(monthGoal) && monthGoal > 0) return { value: monthGoal, isCustom: true };
+      const defaultGoal = Number(monthlyGoals.default);
+      if (!isNaN(defaultGoal) && defaultGoal > 0) return { value: defaultGoal, isCustom: false };
+      return { value: 0, isCustom: false };
     }
 
     function formatBRL(val) {
@@ -660,6 +715,7 @@
       });
       if (activeTab === 'overview') renderCharts();
       if (activeTab === 'card') renderCardTab();
+      if (activeTab === 'backup') renderBackupTab();
     }
 
     // =========================================================================
@@ -675,7 +731,11 @@
         const totalIncome = incomes.reduce((s, t) => s + Number(t.amount || 0), 0);
         const totalExpense = expenses.reduce((s, t) => s + Number(t.amount || 0), 0);
         const balance = totalIncome - totalExpense;
-        const goal = Number(monthlyGoals[key] || 0);
+
+        const { value: goal, isCustom } = getEffectiveGoal(key);
+        const pct = goal > 0 ? Math.min(100, (totalExpense / goal) * 100) : 0;
+        const realPct = goal > 0 ? Math.round((totalExpense / goal) * 100) : 0;
+        const remaining = goal - totalExpense;
 
         document.getElementById('kpi-income').textContent = formatBRL(totalIncome);
         document.getElementById('kpi-income-count').textContent = `${incomes.length} lançamento(s)`;
@@ -686,13 +746,29 @@
         balEl.textContent = formatBRL(balance);
         balEl.className = `text-2xl font-extrabold mt-1 tabular-nums ${balance < 0 ? 'text-rose-400' : 'text-white'}`;
 
-        document.getElementById('kpi-goal-label').textContent = `Meta: ${formatBRL(goal)}`;
-        document.getElementById('goal-progress-text').textContent = `${formatBRL(totalExpense)} / ${formatBRL(goal)}`;
+        document.getElementById('kpi-goal-label').textContent = goal > 0 ? `Meta: ${formatBRL(goal)}` : 'Meta não definida';
+        document.getElementById('goal-source-label').textContent = goal > 0
+          ? (isCustom ? 'Usando meta específica deste mês' : 'Usando meta padrão global')
+          : 'Configure na aba Metas & Backup';
+        document.getElementById('goal-pct-badge').textContent = `${realPct}%`;
+        document.getElementById('goal-spent-text').textContent = formatBRL(totalExpense);
+        document.getElementById('goal-target-text').textContent = formatBRL(goal);
 
-        const pct = goal > 0 ? Math.min(100, (totalExpense / goal) * 100) : 0;
+        const remEl = document.getElementById('goal-remaining-text');
+        if (goal <= 0) {
+          remEl.textContent = 'Sem meta definida';
+          remEl.className = 'font-semibold text-slate-400';
+        } else if (remaining < 0) {
+          remEl.textContent = `Excedido em: ${formatBRL(Math.abs(remaining))}`;
+          remEl.className = 'font-semibold text-rose-400';
+        } else {
+          remEl.textContent = `Restante: ${formatBRL(remaining)}`;
+          remEl.className = 'font-semibold text-emerald-400';
+        }
+
         const bar = document.getElementById('goal-bar');
         bar.style.width = `${pct}%`;
-        bar.className = `h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+        bar.className = `h-full rounded-full transition-all duration-500 ${realPct >= 100 ? 'bg-rose-500' : realPct >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`;
       } catch (e) {
         console.error('Erro em renderOverview:', e);
       }
@@ -708,7 +784,7 @@
         const totalExpense = expenses.reduce((s, t) => s + Number(t.amount || 0), 0);
 
         const catTotals = CATEGORIES.map(cat =>
-          expenses.filter(t => String(t.category || '').toLowerCase().includes(cat.split('/')[0].toLowerCase()))
+          expenses.filter(t => normalizeCategory(t.category) === cat)
             .reduce((s, t) => s + Number(t.amount || 0), 0)
         );
         const hasCat = catTotals.some(v => v > 0);
@@ -805,10 +881,8 @@
           .filter(tx => (!fType || tx.tipo === fType) && (!fPay || tx.payment === fPay))
           .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-        const list = document.getElementById('tx-list');
-        const empty = document.getElementById('tx-empty');
-        list.innerHTML = items.map(renderTxRowHTML).join('');
-        empty.classList.toggle('hidden', items.length > 0);
+        document.getElementById('tx-list').innerHTML = items.map(renderTxRowHTML).join('');
+        document.getElementById('tx-empty').classList.toggle('hidden', items.length > 0);
       } catch (e) {
         console.error('Erro em renderTransactionsTab:', e);
       }
@@ -884,10 +958,13 @@
     function renderBackupTab() {
       try {
         const key = getMonthKey(selectedYear, selectedMonth);
+        const monthName = new Date(selectedYear, selectedMonth, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        document.getElementById('lbl-goal-month').textContent = `Meta de ${monthName} (R$)`;
+        document.getElementById('cfg-goal-month').value = monthlyGoals[key] ?? '';
+        document.getElementById('cfg-goal-default').value = monthlyGoals.default ?? '';
         document.getElementById('cfg-limit').value = cardConfig.limit ?? 5000;
         document.getElementById('cfg-close').value = cardConfig.closeDay ?? 5;
         document.getElementById('cfg-due').value = cardConfig.dueDay ?? 12;
-        document.getElementById('cfg-goal').value = monthlyGoals[key] ?? '';
       } catch (e) {
         console.error('Erro em renderBackupTab:', e);
       }
@@ -945,11 +1022,7 @@
 
       const tipo = /(recebi|ganhei|sal[aá]rio|entrada|pix recebido|freelance|reembolso)/.test(lower) ? 'entrada' : 'saida';
       const payment = installments > 1 || /cr[eé]dit/.test(lower) ? 'Crédito' : /d[eé]bit/.test(lower) ? 'Débito' : 'Pix';
-      let category = 'Gastos pessoais';
-      if (/(almo[cç]|restaurante|jantar|lanche|ifood|caf[eé]|pizza)/.test(lower)) category = 'Restaurante/Almoço';
-      else if (/(uber|99|t[aá]xi|corrida|gasolina)/.test(lower)) category = 'Uber';
-      else if (/(mercado|supermercado|feira|a[cç]ougue)/.test(lower)) category = 'Supermercado';
-      else if (/(lazer|cinema|show|viagem|bar)/.test(lower)) category = 'Lazer';
+      const category = normalizeCategory(lower);
 
       const date = getMonthKey(today.getFullYear(), today.getMonth()) === getMonthKey(selectedYear, selectedMonth)
         ? getTodayISO()
@@ -977,7 +1050,7 @@
       document.getElementById('tx-desc').value = tx ? tx.description : '';
       document.getElementById('tx-amount').value = tx ? tx.amount : '';
       document.getElementById('tx-date').value = tx ? tx.date : getTodayISO();
-      document.getElementById('tx-category').value = tx && CATEGORIES.includes(tx.category) ? tx.category : CATEGORIES[0];
+      document.getElementById('tx-category').value = tx ? normalizeCategory(tx.category) : CATEGORIES[0];
       document.getElementById('tx-installments').value = tx ? (tx.installmentTotal || 1) : (presetCredit ? 3 : 1);
       document.getElementById('tx-recurring').checked = tx ? isRecurringTx(tx) : false;
       const m = document.getElementById('tx-modal');
@@ -1108,20 +1181,34 @@
       showToast(paidInvoices[key] ? 'Fatura marcada como paga!' : 'Fatura reaberta.');
     });
 
-    document.getElementById('cfg-form').addEventListener('submit', (e) => {
+    document.getElementById('goals-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const key = getMonthKey(selectedYear, selectedMonth);
+      const monthRaw = document.getElementById('cfg-goal-month').value;
+      const defaultRaw = document.getElementById('cfg-goal-default').value;
+
+      if (monthRaw === '') delete monthlyGoals[key];
+      else monthlyGoals[key] = Math.max(0, Number(monthRaw) || 0);
+
+      if (defaultRaw === '') delete monthlyGoals.default;
+      else monthlyGoals.default = Math.max(0, Number(defaultRaw) || 0);
+
+      safeSave(STORAGE_KEYS.goals, monthlyGoals);
+      renderOverview();
+      renderBackupTab();
+      showToast('Metas salvas!');
+    });
+
+    document.getElementById('cfg-form').addEventListener('submit', (e) => {
+      e.preventDefault();
       cardConfig = {
         limit: Math.max(0, Number(document.getElementById('cfg-limit').value) || 0),
         closeDay: Math.min(Math.max(1, Number(document.getElementById('cfg-close').value) || 5), 28),
         dueDay: Math.min(Math.max(1, Number(document.getElementById('cfg-due').value) || 12), 28)
       };
-      const g = Number(document.getElementById('cfg-goal').value);
-      if (g >= 0) monthlyGoals[key] = g;
       safeSave(STORAGE_KEYS.card, cardConfig);
-      safeSave(STORAGE_KEYS.goals, monthlyGoals);
       renderAll();
-      showToast('Configurações salvas!');
+      showToast('Configurações do cartão salvas!');
     });
 
     document.getElementById('btn-export-json').addEventListener('click', () => {
@@ -1149,7 +1236,7 @@
         safeSave(STORAGE_KEYS.paid, paidInvoices);
         safeSave(STORAGE_KEYS.goals, monthlyGoals);
         renderAll();
-        showToast('Backup restaurado com gastos fixos normalizados!');
+        showToast('Backup restaurado com metas e gastos fixos!');
       } catch {
         showToast('Erro ao ler arquivo JSON.', true);
       } finally {
