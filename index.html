@@ -395,7 +395,7 @@
           <h2 class="text-sm sm:text-base font-bold text-white">Backup e Exportação</h2>
           <p class="text-xs text-slate-400">Exporte ou restaure seus dados salvos localmente no aparelho</p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <button id="btn-export-json" type="button" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition active:scale-95">
             Exportar Backup (JSON)
           </button>
@@ -406,6 +406,10 @@
           <button id="btn-export-csv" type="button" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition active:scale-95">
             Exportar CSV
           </button>
+          <label for="input-import-nubank" class="cursor-pointer py-3 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white text-center transition active:scale-95">
+            Importar Nubank (CSV)
+          </label>
+          <input id="input-import-nubank" type="file" accept=".csv,text/csv" class="hidden" />
         </div>
       </section>
     </main>
@@ -1127,6 +1131,113 @@
   if (appleIcon) appleIcon.href = pngUrl;
 })();
 
+function parseCSVLine(line, delimiter = ',') {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    function normalizeNubankDate(raw) {
+      const s = String(raw || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+      return getTodayISO();
+    }
+
+    function importNubankCSV(csvText) {
+      const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+      if (lines.length < 2) return 0;
+
+      const delimiter = lines[0].includes(';') ? ';' : ',';
+      const headers = parseCSVLine(lines[0], delimiter).map(h => h.toLowerCase());
+      const isCardCSV = headers.includes('title') && headers.includes('amount');
+
+      const existingKeys = new Set(
+        transactions.map(t => `${t.date}|${Number(t.amount).toFixed(2)}|${t.description.toLowerCase()}`)
+      );
+
+      let added = 0;
+
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCSVLine(lines[i], delimiter);
+        if (cols.length < 3) continue;
+
+        let date, description, rawVal, tipo, payment, category;
+
+        if (isCardCSV) {
+          const idxDate = headers.indexOf('date');
+          const idxCat = headers.indexOf('category');
+          const idxTitle = headers.indexOf('title');
+          const idxAmt = headers.indexOf('amount');
+
+          date = normalizeNubankDate(cols[idxDate]);
+          description = cols[idxTitle] || 'Compra Nubank';
+          rawVal = parseFloat(String(cols[idxAmt]).replace(',', '.'));
+          if (isNaN(rawVal) || rawVal <= 0) continue;
+
+          tipo = 'saida';
+          payment = 'Crédito';
+          category = normalizeCategory(`${cols[idxCat] || ''} ${description}`);
+        } else {
+          const idxDate = headers.findIndex(h => h.includes('data'));
+          const idxVal = headers.findIndex(h => h.includes('valor'));
+          const idxDesc = headers.findIndex(h => h.includes('descri'));
+
+          date = normalizeNubankDate(cols[idxDate]);
+          description = cols[idxDesc] || 'Movimentação Nubank';
+          rawVal = parseFloat(String(cols[idxVal]).replace(',', '.'));
+          if (isNaN(rawVal) || rawVal === 0) continue;
+
+          tipo = rawVal > 0 ? 'entrada' : 'saida';
+          payment = /d[eé]bito/i.test(description) ? 'Débito' : 'Pix';
+          category = normalizeCategory(description);
+        }
+
+        const amount = Math.abs(rawVal);
+        const dedupKey = `${date}|${amount.toFixed(2)}|${description.toLowerCase()}`;
+        if (existingKeys.has(dedupKey)) continue;
+
+        const tx = normalizeTx({
+          id: `nu-${Date.now()}-${i}-${Math.random().toString(16).slice(2, 6)}`,
+          tipo,
+          description,
+          amount,
+          category,
+          payment,
+          date,
+          recurring: false
+        });
+
+        if (isCreditPayment(tx.payment) && tx.tipo !== 'entrada') {
+          tx.faturaCiclo = getInvoiceCycleForTx({ date: tx.date });
+        }
+
+        transactions.unshift(tx);
+        existingKeys.add(dedupKey);
+        added++;
+      }
+
+      if (added > 0) {
+        safeSave(STORAGE_KEYS.txs, transactions);
+        renderAll();
+      }
+      return added;
+    }
+
     function renderAll() {
       const label = new Date(selectedYear, selectedMonth, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
       document.getElementById('current-month-label').textContent = label;
@@ -1416,44 +1527,107 @@
       }
     });
 
-    document.getElementById('btn-export-csv').addEventListener('click', () => {
-      const rows = [['Data', 'Tipo', 'Descrição', 'Categoria', 'Pagamento', 'Valor', 'Fixo', 'Ciclo Fatura']];
-      transactions.forEach(t => rows.push([
-        t.date, t.tipo, t.description, t.category, t.payment, t.amount,
-        isRecurringTx(t) ? 'Sim' : 'Não',
-        isCreditPayment(t.payment) ? getInvoiceCycleForTx(t) : ''
-      ]));
-      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `financas-ai-${getTodayISO()}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('CSV exportado!');
+    document.getElementById('input-import-nubank')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const count = importNubankCSV(text);
+        showToast(
+          count > 0 ? `${count} lançamento(s) do Nubank importado(s)!` : 'Nenhum novo lançamento encontrado (ou já importados).',
+          count === 0
+        );
+      } catch {
+        showToast('Erro ao ler o CSV do Nubank.', true);
+      } finally {
+        e.target.value = '';
+      }
     });
 
-    // Reconhecimento de voz (Web Speech API pt-BR)
+    /// Reconhecimento de voz (Web Speech API pt-BR) — recria instância a cada uso
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const btnMic = document.getElementById('btn-mic');
     const voiceStatus = document.getElementById('voice-status');
+    let activeRec = null;
+    let isRecording = false;
+
+    function resetMicUI(msg = 'Toque no microfone ou digite') {
+      isRecording = false;
+      activeRec = null;
+      if (btnMic) btnMic.classList.remove('recording-pulse', 'text-rose-400');
+      if (voiceStatus) voiceStatus.textContent = msg;
+    }
+
     if (SpeechRec && btnMic) {
-      try {
-        const rec = new SpeechRec();
-        rec.lang = 'pt-BR';
-        rec.onstart = () => { btnMic.classList.add('recording-pulse', 'text-rose-400'); voiceStatus.textContent = 'Ouvindo...'; };
-        rec.onend = () => { btnMic.classList.remove('recording-pulse', 'text-rose-400'); voiceStatus.textContent = 'Toque no microfone ou digite'; };
-        rec.onresult = (ev) => {
-          const transcript = ev.results?.[0]?.[0]?.transcript || '';
-          document.getElementById('smart-input').value = transcript;
-          const parsed = parseSmartText(transcript);
-          if (parsed) { addTransactionsFromPayload(parsed.payload, parsed.installments); showToast('Lançamento por voz salvo!'); }
-        };
-        btnMic.addEventListener('click', () => { try { rec.start(); } catch {} });
-      } catch {}
+      btnMic.addEventListener('click', () => {
+        // Se já estiver gravando, para imediatamente
+        if (isRecording && activeRec) {
+          try { activeRec.stop(); } catch {}
+          resetMicUI('Processando...');
+          return;
+        }
+
+        try {
+          const rec = new SpeechRec();
+          activeRec = rec;
+          rec.lang = 'pt-BR';
+          rec.continuous = false;      // captura uma frase por vez e fecha rápido
+          rec.interimResults = true;   // mostra o texto em tempo real enquanto você fala
+          rec.maxAlternatives = 1;
+
+          let finalTranscript = '';
+
+          rec.onstart = () => {
+            isRecording = true;
+            btnMic.classList.add('recording-pulse', 'text-rose-400');
+            voiceStatus.textContent = 'Ouvindo... (toque para parar)';
+          };
+
+          rec.onresult = (ev) => {
+            let interim = '';
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const t = ev.results[i][0].transcript;
+              if (ev.results[i].isFinal) finalTranscript += t + ' ';
+              else interim += t;
+            }
+            document.getElementById('smart-input').value = (finalTranscript + interim).trim();
+          };
+
+          rec.onerror = (ev) => {
+            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+              showToast('Permissão de microfone negada.', true);
+            } else if (ev.error === 'no-speech') {
+              showToast('Nenhuma fala detectada. Tente novamente.', true);
+            } else if (ev.error !== 'aborted') {
+              showToast('Erro no áudio. Tente falar novamente.', true);
+            }
+            resetMicUI();
+          };
+
+          rec.onend = () => {
+            const textToSave = finalTranscript.trim() || document.getElementById('smart-input').value.trim();
+            resetMicUI();
+
+            if (textToSave) {
+              const parsed = parseSmartText(textToSave);
+              if (parsed) {
+                addTransactionsFromPayload(parsed.payload, parsed.installments);
+                document.getElementById('smart-input').value = '';
+                showToast('Lançamento por voz salvo!');
+              }
+            }
+          };
+
+          rec.start();
+        } catch (err) {
+          resetMicUI();
+          showToast('Não foi possível iniciar o microfone.', true);
+        }
+      });
     } else if (btnMic) {
-      btnMic.addEventListener('click', () => showToast('Voz indisponível aqui. Use o microfone do teclado iOS.', true));
+      btnMic.addEventListener('click', () =>
+        showToast('Voz indisponível aqui. Use o microfone do teclado iOS.', true)
+      );
     }
 
     // Inicializa app
