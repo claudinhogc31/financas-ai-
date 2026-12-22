@@ -158,14 +158,53 @@
           <p id="kpi-income-count" class="text-[11px] text-slate-400 mt-1">0 lançamento(s)</p>
         </div>
         <div class="glass-card rounded-2xl p-4">
-          <p class="text-xs text-rose-400 font-medium">Saídas</p>
+          <p class="text-xs text-rose-400 font-medium">Saídas Totais</p>
           <p id="kpi-expense" class="text-2xl font-extrabold text-rose-300 mt-1 tabular-nums">R$ 0,00</p>
-          <p id="kpi-expense-count" class="text-[11px] text-slate-400 mt-1">0 lançamento(s)</p>
+          <p id="kpi-expense-split" class="text-[11px] text-slate-400 mt-1">Pix+Débito: R$ 0,00 • Crédito: R$ 0,00</p>
         </div>
         <div class="glass-card rounded-2xl p-4 border-indigo-500/20">
           <p class="text-xs text-slate-400 font-medium">Saldo do Mês</p>
           <p id="kpi-balance" class="text-2xl font-extrabold text-white mt-1 tabular-nums">R$ 0,00</p>
           <p id="kpi-goal-label" class="text-[11px] text-slate-400 mt-1">Meta: R$ 0,00</p>
+        </div>
+      </section>
+
+      <!-- Orçamento Separado por Categoria: Pix + Débito vs. Crédito -->
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-white">Gastos por Categoria (Separados)</h2>
+            <p class="text-xs text-slate-400">Saídas imediatas em conta (Pix + Débito) vs. fatura do cartão (Crédito)</p>
+          </div>
+          <div id="split-mode-toggle" class="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-800 text-xs">
+            <button type="button" data-split-mode="both" class="split-btn px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold">Ambos</button>
+            <button type="button" data-split-mode="cash" class="split-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white">Pix + Débito</button>
+            <button type="button" data-split-mode="credit" class="split-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white">Crédito</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div id="card-split-cash" class="glass-card rounded-2xl p-4 space-y-3 border-emerald-500/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">Saídas Imediatas</span>
+                <h3 class="text-sm font-bold text-white">Pix + Débito</h3>
+              </div>
+              <strong id="split-cash-total" class="text-lg font-extrabold text-emerald-400 tabular-nums">R$ 0,00</strong>
+            </div>
+            <div id="split-cash-categories" class="space-y-2.5"></div>
+          </div>
+
+          <div id="card-split-credit" class="glass-card rounded-2xl p-4 space-y-3 border-indigo-500/20">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-indigo-400 font-semibold">Fatura do Cartão</span>
+                <h3 class="text-sm font-bold text-white">Crédito</h3>
+              </div>
+              <strong id="split-credit-total" class="text-lg font-extrabold text-indigo-400 tabular-nums">R$ 0,00</strong>
+            </div>
+            <div id="split-credit-categories" class="space-y-2.5"></div>
+          </div>
         </div>
       </section>
 
@@ -192,11 +231,11 @@
         <div class="glass-card rounded-2xl p-4">
           <div class="flex items-center justify-between mb-3">
             <h2 class="text-sm font-bold text-white">Gastos por Categoria</h2>
-            <span class="text-[11px] text-slate-400">Rosca</span>
+            <span id="category-chart-mode-label" class="text-[11px] text-slate-400">Ambos</span>
           </div>
           <div class="relative h-60 flex items-center justify-center">
             <canvas id="categoryChart"></canvas>
-            <p id="category-empty" class="hidden absolute text-xs text-slate-500">Sem gastos neste mês</p>
+            <p id="category-empty" class="hidden absolute text-xs text-slate-500">Sem gastos neste filtro</p>
           </div>
         </div>
 
@@ -498,6 +537,7 @@
     let selectedYear = today.getFullYear();
     let selectedMonth = today.getMonth();
     let activeTab = 'overview';
+    let splitDisplayMode = 'both';
     let categoryChart = null;
     let compareChart = null;
     let pendingConfirmAction = null;
@@ -634,7 +674,6 @@
       return `${String(tx.description || '').trim().toLowerCase()}|${tx.category || ''}|${tx.payment || ''}|${Number(tx.amount || 0).toFixed(2)}`;
     }
 
-    // Regra de fechamento: compras feitas a partir do dia 05 caem na fatura do mês seguinte
     function getInvoiceCycleForTx(tx) {
       if (tx && !tx._virtualRecurring && typeof tx.faturaCiclo === 'string' && /^\d{4}-\d{2}$/.test(tx.faturaCiclo)) {
         return tx.faturaCiclo;
@@ -652,7 +691,6 @@
       return `${y}-${String(m).padStart(2, '0')}`;
     }
 
-    // Retorna lançamentos reais + gastos fixos projetados (sem duplicar) para o mês/ciclo selecionado
     function getTransactionsForMonth(targetKey) {
       const list = Array.isArray(transactions) ? transactions : [];
 
@@ -699,8 +737,32 @@
       return merged;
     }
 
+    function getExpensesSplitByMethod(expenses) {
+      const cashTx = expenses.filter(t => !isCreditPayment(t.payment));
+      const creditTx = expenses.filter(t => isCreditPayment(t.payment));
+
+      const sumByCat = (list) =>
+        CATEGORIES.reduce((acc, cat) => {
+          acc[cat] = list
+            .filter(t => normalizeCategory(t.category) === cat)
+            .reduce((s, t) => s + Number(t.amount || 0), 0);
+          return acc;
+        }, {});
+
+      return {
+        cash: {
+          total: cashTx.reduce((s, t) => s + Number(t.amount || 0), 0),
+          byCategory: sumByCat(cashTx)
+        },
+        credit: {
+          total: creditTx.reduce((s, t) => s + Number(t.amount || 0), 0),
+          byCategory: sumByCat(creditTx)
+        }
+      };
+    }
+
     // =========================================================================
-    // 4. Troca de Abas Segura (Delegação em [data-tab] / [data-tab-panel])
+    // 4. Troca de Abas Segura
     // =========================================================================
     function switchTab(tabName) {
       activeTab = tabName || 'overview';
@@ -721,6 +783,50 @@
     // =========================================================================
     // 5. Renderizações Protegidas com try/catch
     // =========================================================================
+    function renderCategoryBars(containerId, total, byCategory, barClass) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+
+      el.innerHTML = CATEGORIES.map(cat => {
+        const val = Number(byCategory[cat] || 0);
+        const pct = total > 0 ? Math.min(100, (val / total) * 100) : 0;
+        const color = CATEGORY_COLORS[cat] || '#10b981';
+
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-300 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full" style="background:${color}"></span>
+                ${escapeHTML(cat)}
+              </span>
+              <span class="text-white font-semibold tabular-nums">
+                ${formatBRL(val)} <span class="text-slate-400 font-normal">(${pct.toFixed(0)}%)</span>
+              </span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800/80">
+              <div class="h-full rounded-full ${barClass} transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSplitExpenses(expenses) {
+      const { cash, credit } = getExpensesSplitByMethod(expenses);
+
+      document.getElementById('split-cash-total').textContent = formatBRL(cash.total);
+      document.getElementById('split-credit-total').textContent = formatBRL(credit.total);
+
+      renderCategoryBars('split-cash-categories', cash.total, cash.byCategory, 'bg-emerald-500');
+      renderCategoryBars('split-credit-categories', credit.total, credit.byCategory, 'bg-indigo-500');
+
+      document.getElementById('card-split-cash').classList.toggle('hidden', splitDisplayMode === 'credit');
+      document.getElementById('card-split-credit').classList.toggle('hidden', splitDisplayMode === 'cash');
+
+      const labels = { both: 'Ambos', cash: 'Pix + Débito', credit: 'Crédito' };
+      document.getElementById('category-chart-mode-label').textContent = labels[splitDisplayMode] || 'Ambos';
+    }
+
     function renderOverview() {
       try {
         const key = getMonthKey(selectedYear, selectedMonth);
@@ -731,6 +837,7 @@
         const totalIncome = incomes.reduce((s, t) => s + Number(t.amount || 0), 0);
         const totalExpense = expenses.reduce((s, t) => s + Number(t.amount || 0), 0);
         const balance = totalIncome - totalExpense;
+        const { cash, credit } = getExpensesSplitByMethod(expenses);
 
         const { value: goal, isCustom } = getEffectiveGoal(key);
         const pct = goal > 0 ? Math.min(100, (totalExpense / goal) * 100) : 0;
@@ -740,7 +847,8 @@
         document.getElementById('kpi-income').textContent = formatBRL(totalIncome);
         document.getElementById('kpi-income-count').textContent = `${incomes.length} lançamento(s)`;
         document.getElementById('kpi-expense').textContent = formatBRL(totalExpense);
-        document.getElementById('kpi-expense-count').textContent = `${expenses.length} lançamento(s)`;
+        document.getElementById('kpi-expense-split').textContent =
+          `Pix+Débito: ${formatBRL(cash.total)} • Crédito: ${formatBRL(credit.total)}`;
 
         const balEl = document.getElementById('kpi-balance');
         balEl.textContent = formatBRL(balance);
@@ -769,6 +877,8 @@
         const bar = document.getElementById('goal-bar');
         bar.style.width = `${pct}%`;
         bar.className = `h-full rounded-full transition-all duration-500 ${realPct >= 100 ? 'bg-rose-500' : realPct >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+
+        renderSplitExpenses(expenses);
       } catch (e) {
         console.error('Erro em renderOverview:', e);
       }
@@ -783,8 +893,14 @@
         const totalIncome = monthTxs.filter(t => t.tipo === 'entrada').reduce((s, t) => s + Number(t.amount || 0), 0);
         const totalExpense = expenses.reduce((s, t) => s + Number(t.amount || 0), 0);
 
+        const filteredExpenses = expenses.filter(t => {
+          if (splitDisplayMode === 'cash') return !isCreditPayment(t.payment);
+          if (splitDisplayMode === 'credit') return isCreditPayment(t.payment);
+          return true;
+        });
+
         const catTotals = CATEGORIES.map(cat =>
-          expenses.filter(t => normalizeCategory(t.category) === cat)
+          filteredExpenses.filter(t => normalizeCategory(t.category) === cat)
             .reduce((s, t) => s + Number(t.amount || 0), 0)
         );
         const hasCat = catTotals.some(v => v > 0);
@@ -1065,6 +1181,19 @@
     // =========================================================================
     // 7. Eventos e Inicialização
     // =========================================================================
+    document.querySelectorAll('#split-mode-toggle .split-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        splitDisplayMode = btn.dataset.splitMode || 'both';
+        document.querySelectorAll('#split-mode-toggle .split-btn').forEach(b => {
+          const active = b.dataset.splitMode === splitDisplayMode;
+          b.className = active
+            ? 'split-btn px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold'
+            : 'split-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white';
+        });
+        renderAll();
+      });
+    });
+
     document.addEventListener('click', (e) => {
       const tabBtn = e.target.closest('[data-tab]');
       if (tabBtn) { switchTab(tabBtn.getAttribute('data-tab')); return; }
@@ -1213,10 +1342,12 @@
 
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify({ version: 2, transactions, cardConfig, paidInvoices, monthlyGoals }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `financas-ai-backup-${getTodayISO()}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('Backup JSON exportado!');
     });
 
@@ -1252,10 +1383,13 @@
         isCreditPayment(t.payment) ? getInvoiceCycleForTx(t) : ''
       ]));
       const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.href = url;
       a.download = `financas-ai-${getTodayISO()}.csv`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('CSV exportado!');
     });
 
